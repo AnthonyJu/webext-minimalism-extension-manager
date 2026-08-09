@@ -40,23 +40,30 @@ async function setExtEnabled(tab: TabWithExts, newTab: boolean) {
     if (!rules) return
 
     // 将规则转换为对象
-    const extRules = JSON.parse(rules) as { id: number; match: string; extIds: string[] }[]
+    const extRules = JSON.parse(rules) as { id: number; match: string; extIds: string[]; disabled: boolean }[]
     // 如果没有规则则不处理
     if (!extRules.length) return
 
     // 保存当前标签页所用到的扩展id
-    const exts: string[] = []
+    const enableExts: string[] = []
+    const disableExts: string[] = []
     // 遍历规则
     extRules.forEach((rule) => {
       const matchList = rule.match.split(',')
       // 判断当前标签页是否匹配规则
       const isMatch = matchList.some(match => tab.url?.startsWith(match))
       // 保存当前标签页所用到的扩展id
-      if (isMatch) exts.push(...rule.extIds)
+      if (isMatch) {
+        if (rule.disabled) {
+          disableExts.push(...rule.extIds)
+        } else {
+          enableExts.push(...rule.extIds)
+        }
+      }
     })
 
     // 循环开启标签页使用的扩展
-    exts!.forEach((extId) => {
+    enableExts.forEach((extId) => {
       // 判断其他标签页是否已经使用该扩展
       const hasOtherMatch = allOpenTabs.some((otherTab) => {
         return otherTab.exts!.includes(extId)
@@ -65,8 +72,13 @@ async function setExtEnabled(tab: TabWithExts, newTab: boolean) {
       if (!hasOtherMatch) browser.management.setEnabled(extId, true)
     })
 
+    // 循环关闭匹配规则中指定的扩展
+    disableExts.forEach((extId) => {
+      browser.management.setEnabled(extId, false)
+    })
+
     // 保存当前标签页
-    allOpenTabs.push({ ...tab, exts: [...new Set(exts)] })
+    allOpenTabs.push({ ...tab, exts: [...new Set(enableExts)] })
   }
   else {
     // 从allOpenTabs中移除标签页
@@ -88,7 +100,7 @@ async function setExtEnabled(tab: TabWithExts, newTab: boolean) {
 (async function disableAllExt() {
   const rules = (await storage.local.get('ext-rules'))['ext-rules']
   if (rules) {
-    const extRules = JSON.parse(rules) as { id: number; match: string; extIds: string[] }[]
+    const extRules = JSON.parse(rules) as { id: number; match: string; extIds: string[]; disabled: boolean }[]
     extRules.forEach((rule) => {
       rule.extIds.forEach((extId) => {
         browser.management.setEnabled(extId, false)
