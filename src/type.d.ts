@@ -5,6 +5,7 @@ declare global {
     id: number
     match: string
     extIds: string[]
+    disabled: boolean
   }
 
   interface Ext extends Management.ExtensionInfo {
